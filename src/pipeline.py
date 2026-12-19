@@ -402,6 +402,14 @@ def build_site(engine):
 
     zones = gpd.read_postgis("SELECT * FROM protection_areas", engine,
                              geom_col="geometry")
+    shapes_sql = """
+        SELECT f.facility, f.county, f.acres, f.geometry
+        FROM   fields_current f
+        WHERE  f.field_id IN (SELECT field_id FROM fields_in_swpa
+                              WHERE tier = 'Tier 1')
+    """
+    fieldshapes = gpd.read_postgis(shapes_sql, engine, geom_col="geometry")
+    fieldshapes["geometry"] = fieldshapes.geometry.simplify(0.00005)
     sheds = gpd.read_postgis("SELECT * FROM subwatersheds", engine,
                              geom_col="geometry")
     counties = gpd.read_postgis("SELECT * FROM ohio_counties", engine,
@@ -420,13 +428,14 @@ def build_site(engine):
             .replace("__SHEDS__", trim(sheds).to_json())
             .replace("__COUNTIES__", trim(counties).to_json())
             .replace("__DIVIDE__", trim(divide).to_json())
-            .replace("__AQUIFERS__", trim(aquifers).to_json()))
+            .replace("__AQUIFERS__", trim(aquifers).to_json())
+            .replace("__FIELDSHAPES__", trim(fieldshapes).to_json()))
 
     SITE.parent.mkdir(parents=True, exist_ok=True)
     SITE.write_text(html, encoding="utf-8")
     print(f"    {SITE}  {SITE.stat().st_size / 1e6:.1f} MB  "
-          f"({len(fields):,} fields, {len(zones):,} zones, "
-          f"{len(sheds):,} subwatersheds)")
+          f"({len(fields):,} fields, {len(fieldshapes):,} outlines, "
+          f"{len(zones):,} zones, {len(sheds):,} subwatersheds)")
 
 
 # --------------------------------------------------------------------------- #
