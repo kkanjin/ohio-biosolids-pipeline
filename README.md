@@ -1,13 +1,15 @@
 # Ohio Biosolids Land Application Pipeline
 
+**[Explore the data →](https://kkanjin.github.io/ohio-biosolids-pipeline/)**
+
 A scheduled data pipeline that tracks where treated sewage sludge is spread on
 Ohio farmland, and whose drinking water it lands near.
 
 Ohio EPA publishes every permitted biosolids application field in the state, but
 only through a map viewer — one field at a time, no download, no totals. This
-pulls the whole dataset weekly, joins it to watershed boundaries and drinking
-water protection areas, and stores dated snapshots so the picture can be tracked
-over time.
+pulls the whole dataset weekly, joins it to watershed boundaries, drinking water
+protection areas and sole source aquifers, stores dated snapshots, and
+regenerates the public explorer from the warehouse. It runs itself.
 
 ---
 
@@ -18,7 +20,7 @@ the cumulative picture, because no one holds all the permits at once. That gap
 makes some reasonable questions unanswerable:
 
 - Which subwatersheds receive biosolids from the most separate facilities?
-- How much permitted acreage sits inside drinking water source protection areas?
+- How much permitted acreage sits inside drinking water protection areas?
 - When several cities apply into one watershed, who sees the total?
 - Which fields are new since last quarter?
 
@@ -68,9 +70,30 @@ acres.
 
 ---
 
-## How it works
+## The explorer
 
-The pipeline runs in four stages.
+The live page shows every permitted field against the zones that matter, with
+layers you can switch on and off:
+
+- **Biosolids fields**, sized by acreage, coloured by whether they overlap a
+  protection area — and their true boundaries as a separate layer, since a
+  field's centre point can sit outside a zone its edge overlaps
+- **Drinking water protection areas**, split into inner management zones
+  (the innermost ring around a well), Tier 1 proximity zones, and Tier 2
+  broader zones
+- **Subwatershed loading**, shaded by permitted acreage
+- **Sole source aquifers** and the **Lake Erie / Ohio River drainage divide**
+
+Click a protection area and it lists every treatment plant applying inside it.
+Click a subwatershed and it shows how many facilities feed it. Pick a facility
+and the map traces where its material goes.
+
+The page is regenerated from the warehouse on every run and published straight
+from the workflow, so it is never committed to the repository.
+
+---
+
+## How it works
 
 **Extract.** Ask Ohio EPA how many records exist, then page through the service
 until it reports it has sent everything. The position marker advances by records
@@ -86,20 +109,24 @@ itself: `04` is the Great Lakes region, `05` the Ohio River, `0410` the Western
 Lake Erie subregion specifically.
 
 **Intersect.** Fields are tested against Ohio EPA's source water protection
-areas. Zones are tiered by Ohio EPA's own area types rather than by any
-threshold invented here — groundwater protection areas (median 7 acres),
-emergency management zones (10), Lake Erie critical assessment zones (290) and
-corridor management zones (2,017) are Tier 1; broader zones are Tier 2. The Ohio
-River Source Water Area Watershed is excluded entirely: its median area is 15.3
-million acres, so membership tells you nothing.
+areas and against sole source aquifers. Zones are tiered by Ohio EPA's own area
+types rather than by any threshold invented here — inner management zones,
+groundwater protection areas (median 7 acres), emergency management zones (10),
+Lake Erie critical assessment zones (290) and corridor management zones (2,017)
+are Tier 1; broader zones are Tier 2. The Ohio River Source Water Area Watershed
+is excluded entirely: its median area is 15.3 million acres, so membership tells
+you nothing.
 
-**Load.** Four tables are written to Postgres/PostGIS.
+**Load.** Results go to Postgres/PostGIS.
 
 | Table | Contents | Mode |
 |---|---|---|
 | `fields_current` | every active field, with geometry | replaced each run |
 | `watershed_loading` | acreage and facility count per subwatershed | replaced each run |
+| `subwatersheds` | polygons for those receiving biosolids | replaced each run |
 | `fields_in_swpa` | field-to-protection-area overlaps | replaced each run |
+| `protection_areas` | the zones those fields fall in | replaced each run |
+| `ohio_counties`, `drainage_divide`, `sole_source_aquifers` | reference boundaries | written once |
 | `fields_history` | dated snapshots | append-only |
 
 `fields_history` is the reason this runs on a schedule. Ohio EPA publishes only
@@ -107,11 +134,20 @@ the current state, and the dataset's own `createdate` field records a single
 2026 database migration rather than any real history — so these snapshots are
 the only record of change that will exist.
 
+Because that table can never be dropped, the pipeline migrates its schema
+instead: any column added later is applied with `ALTER TABLE`, and existing rows
+get NULL rather than a backfilled guess at something that was never measured.
+
+**Publish.** The explorer is rebuilt by querying the warehouse — centroids from
+PostGIS, systems aggregated in SQL, geometry read back out — and injected into a
+template. Nothing goes from a dataframe straight to the page, so the database is
+load-bearing rather than a write-only copy.
+
 ---
 
 ## Method notes
 
-Four things to know before quoting any figure from this.
+Five things to know before quoting any figure from this.
 
 **These are permitted acres, not acres receiving material.** A field can be
 permitted and sit unused for years. Every number here describes what is allowed,
@@ -128,6 +164,11 @@ those figures are an upper bound.
 
 **105 records carry no facility name** and are excluded from facility-level
 totals. Five fields fall outside every subwatershed boundary.
+
+**Protection areas overlap each other.** Along the Ohio River, several utilities
+draw from the same water and each has its own zone, so one field can sit inside
+half a dozen. Headline figures count each field once; per-system figures count
+it once per system, which is correct — it really does affect each of them.
 
 ---
 
@@ -156,7 +197,9 @@ Then:
 python src/pipeline.py
 ```
 
-Takes about five minutes, most of it waiting on the USGS watershed service.
+About five minutes, most of it waiting on the USGS watershed service. Reference
+boundaries are fetched only on the first run and read from the warehouse after
+that.
 
 For notebook work, `pip install -r requirements-dev.txt` adds Jupyter, folium
 and matplotlib. The pipeline itself needs none of them.
@@ -169,21 +212,27 @@ and matplotlib. The pipeline itself needs none of them.
 Actions, with the connection string held as a repository secret rather than in
 the code. It can also be triggered by hand from the Actions tab.
 
+The workflow has two jobs: the first runs the pipeline and uploads the generated
+page as a build artifact, the second deploys it to GitHub Pages. The page is
+never committed, so the repository stays small no matter how long this runs.
+
 ---
 
 ## Project structure
 
 ```
-src/pipeline.py          the pipeline — extract, assign, intersect, load
+src/pipeline.py          the pipeline — extract, assign, intersect, load, publish
+site/template.html       the explorer, with placeholders for the data
+docs/                    the generated page (not tracked)
 01_explore.ipynb         exploratory analysis
 outputs/                 maps and derived tables
-data/raw/                dated snapshots (not tracked in git)
+data/raw/                dated snapshots (not tracked)
 .github/workflows/       the weekly schedule
 ```
 
-Raw data stays out of version control. Git holds the code; the snapshots live in
-the warehouse, and anything in `data/raw/` is reproducible by running the
-pipeline.
+Raw data and generated output stay out of version control. Git holds the code;
+the snapshots live in the warehouse, and everything else is reproducible by
+running the pipeline.
 
 ---
 
@@ -193,6 +242,10 @@ pipeline.
   `geo.epa.ohio.gov/arcgis/rest/services/SurfaceWater/Biosolids/MapServer/0`
 - **Ohio EPA, Division of Drinking and Ground Waters** — source water protection areas
   `geo.epa.ohio.gov/arcgis/rest/services/DrinkingWater/SWAP/MapServer`
+- **Ohio EPA / ODNR** — Lake Erie drainage divide
+  `geo.epa.ohio.gov/arcgis/rest/services/hydro/Hydrography/MapServer/0`
+- **Ohio EPA / ODNR** — sole source aquifers
+  `geo.epa.ohio.gov/arcgis/rest/services/hydro/Aquifers/MapServer/10`
 - **USGS** — Watershed Boundary Dataset, HUC-12 subwatersheds
   `hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer/6`
 - **US Census Bureau** — TIGER/Line county boundaries
