@@ -7,6 +7,17 @@ on:
     - cron: "23 7 * * 1"
   workflow_dispatch:        # lets you run it by hand from the Actions tab
 
+# lets the deploy job publish to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# if a run is already going, let it finish rather than deploying twice
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -29,3 +40,21 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python src/pipeline.py
+
+      # the page is uploaded as a build artifact, so the 4 MB file never
+      # enters git history
+      - name: Package the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ohio Biosolids &amp; Drinking Water Explorer</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#F4F7FA; --panel:#FFFFFF; --ink:#0F1A28; --muted:#55657A; --faint:#8A97A8;
+  --line:#DDE4EC; --accent:#0E7FA6; --accent-dk:#0A5E7D;
+  --flag:#D7301F; --other:#8D99A8; --zone:#1D6FA5;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:var(--sans);color:var(--ink);background:var(--bg);overflow:hidden}
+#app{display:flex;height:100%}
+#panel{width:360px;flex:0 0 360px;background:var(--panel);border-right:1px solid var(--line);
+       display:flex;flex-direction:column;overflow-y:auto}
+#mapwrap{flex:1;min-width:0;position:relative}
+#map{position:absolute;inset:0}
+.leaflet-container{background:#E8EDF2;font-family:var(--sans)}
+
+.head{padding:1.1rem 1.15rem .9rem;border-bottom:1px solid var(--line)}
+.head h1{margin:0 0 .3rem;font-size:1.08rem;letter-spacing:-.02em;line-height:1.25}
+.head p{margin:0;font-size:.8rem;color:var(--muted);line-height:1.5}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+.stat{padding:.8rem .5rem;text-align:center;border-right:1px solid var(--line)}
+.stat:last-child{border-right:none}
+.stat .n{font-size:1.18rem;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .l{font-size:.64rem;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);margin-top:.15rem}
+
+.sec{padding:.9rem 1.15rem;border-bottom:1px solid var(--line)}
+.sec h2{margin:0 0 .55rem;font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--faint)}
+label.row{display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin:.3rem 0;cursor:pointer}
+select{width:100%;padding:.45rem .55rem;font:inherit;font-size:.85rem;
+  border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink)}
+select:focus{outline:2px solid var(--accent);outline-offset:1px}
+
+.chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.chip{font:inherit;font-size:.74rem;font-weight:600;padding:.3rem .6rem;border-radius:999px;
+  cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--accent-dk)}
+.chip:hover{border-color:var(--accent);background:#EAF4F9}
+.chip.feat{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip.feat:hover{background:var(--accent-dk);border-color:var(--accent-dk)}
+
+#detail{padding:.9rem 1.15rem;flex:1}
+#detail h2{margin:0 0 .15rem;font-size:.95rem;letter-spacing:-.01em;line-height:1.3}
+#detail .sub{font-size:.76rem;color:var(--muted);line-height:1.5}
+#detail .big{font-size:.82rem;margin:.5rem 0 .7rem;line-height:1.5}
+.hint{font-size:.78rem;color:var(--muted);line-height:1.55}
+.bars{margin-top:.2rem}
+.bar{position:relative;padding:.38rem .5rem;border-bottom:1px solid #F1F4F8;font-size:.79rem}
+.bar .fill{position:absolute;inset:0 auto 0 0;background:#E3F0F6;border-radius:4px;z-index:0}
+.bar .txt{position:relative;z-index:1;display:flex;justify-content:space-between;gap:.6rem}
+.bar .v{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.pull{font-size:.76rem;color:var(--muted);line-height:1.55;margin-top:.7rem;
+      border-top:1px solid var(--line);padding-top:.6rem}
+
+/* ---------- legend: floats over the map, bottom-left of the map frame ---------- */
+#legend{position:absolute;bottom:26px;left:14px;z-index:1000;max-width:272px;
+  background:rgba(255,255,255,.96);backdrop-filter:blur(6px);
+  border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem;
+  box-shadow:0 1px 2px rgba(15,26,40,.06),0 6px 22px rgba(15,26,40,.14);
+  font-size:.78rem;color:var(--muted)}
+#legend .row{display:flex;align-items:center;gap:.5rem;margin:.24rem 0}
+.sw{width:12px;height:12px;border-radius:50%;flex:0 0 auto}
+.sw.sq{border-radius:3px}
+.sizes{display:flex;align-items:flex-end;gap:.45rem;margin:.6rem 0 .1rem}
+.sizes i{display:block;border-radius:50%;background:rgba(215,48,31,.65);border:1px solid #8E1B0F}
+.sizes span{font-size:.7rem;color:var(--faint);padding-bottom:3px}
+#legend .note{display:block;font-size:.7rem;color:var(--faint);margin-top:.55rem;
+  line-height:1.5;border-top:1px solid var(--line);padding-top:.5rem}
+
+.leaflet-popup-content{font-size:.82rem;line-height:1.5}
+.lbl{font-weight:700}
+
+@media (max-width:860px){
+  #app{flex-direction:column}
+  #panel{width:100%;flex:0 0 auto;max-height:50%;border-right:none;border-bottom:1px solid var(--line)}
+  #legend{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <div class="head">
+      <h1>Biosolids in Ohio's drinking water protection areas</h1>
+      <p>Every permitted biosolids field in Ohio, set against the zones delineated to protect
+         public drinking water intakes and wells.</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="n" id="s-fields">—</div><div class="l">Fields</div></div>
+      <div class="stat"><div class="n" id="s-acres">—</div><div class="l">Acres</div></div>
+      <div class="stat"><div class="n" id="s-sys">—</div><div class="l">Systems</div></div>
+    </div>
+
+    <div class="sec">
+      <h2>View</h2>
+      <label class="row"><input type="checkbox" id="only-swpa" checked>
+        Only fields inside protection areas</label>
+      <label class="row"><input type="checkbox" id="show-zones" checked>
+        Show protection areas</label>
+    </div>
+
+    <div class="sec">
+      <h2>Filter</h2>
+      <select id="facility"><option value="">All facilities</option></select>
+      <div style="height:.45rem"></div>
+      <select id="county"><option value="">All counties</option></select>
+      <div class="chips">
+        <button class="chip feat" id="jump-wood">Wood County case</button>
+        <button class="chip" id="jump-toledo">Toledo Bay View</button>
+        <button class="chip" id="reset">Reset</button>
+      </div>
+    </div>
+
+    <div id="detail">
+      <p class="hint">Click a shaded protection area to see which treatment plants apply
+         biosolids inside it, or pick a facility to trace where its material goes.</p>
+    </div>
+  </aside>
+
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div id="legend">
+      <div class="row" id="lg-hit"><span class="sw" style="background:#D7301F"></span> Field inside a protection area</div>
+      <div class="row" id="lg-other"><span class="sw" style="background:#8D99A8"></span> Field elsewhere</div>
+      <div class="row" id="lg-zone"><span class="sw sq" style="background:#1D6FA5;opacity:.5"></span> Drinking water protection area</div>
+      <div class="sizes">
+        <i style="width:7px;height:7px"></i><i style="width:13px;height:13px"></i>
+        <i style="width:21px;height:21px"></i><span>10 · 100 · 500 acres</span>
+      </div>
+      <span class="note"><strong>Permitted</strong> acreage, not material applied in any given
+        year. Ohio EPA, Divisions of Surface Water and of Drinking &amp; Ground Waters.</span>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* data is injected at build time — no fetch, so this file works from file:// */
+const FIELDS_DATA   = __FIELDS__;
+const ZONES_DATA    = __ZONES__;
+const COUNTIES_DATA = __COUNTIES__;
+
+const ESRI = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+
+const map = L.map('map', { preferCanvas: true }).setView([40.25, -82.75], 7);
+const grey = L.tileLayer(ESRI('Canvas/World_Light_Gray_Base'), { attribution: 'Esri', maxZoom: 16 }).addTo(map);
+const topo = L.tileLayer(ESRI('World_Topo_Map'), { attribution: 'Esri', maxZoom: 17 });
+const sat  = L.tileLayer(ESRI('World_Imagery'), { attribution: 'Esri, Maxar', maxZoom: 18 });
+L.control.layers({ 'Light grey': grey, 'Topographic': topo, 'Satellite': sat }, null,
+                 { position: 'topright' }).addTo(map);
+L.control.scale({ imperial: true, metric: false }).addTo(map);
+
+const renderer = L.canvas({ padding: 0.3 });
+const fieldLyr = L.layerGroup().addTo(map);
+const zoneLyr  = L.geoJSON(ZONES_DATA, {
+  smoothFactor: 0.3,
+  style: { color: '#2E6E96', weight: 0.7, fillColor: '#1D6FA5', fillOpacity: 0.13,
+           lineJoin: 'round', lineCap: 'round' },
+  onEachFeature: (f, l) => {
+    l.on('click', e => { L.DomEvent.stop(e); showZone(f.properties); });
+    l.on('mouseover', () => l.setStyle({ fillOpacity: 0.34, weight: 2, color: '#0D3D5C' }));
+    l.on('mouseout',  () => l.setStyle({ fillOpacity: 0.13, weight: 0.7, color: '#2E6E96' }));
+    l.bindTooltip(f.properties.sys_name || 'Protection area', { sticky: true });
+  }
+}).addTo(map);
+const countyLyr = L.geoJSON(COUNTIES_DATA, {
+  style: { color: '#B6C1CE', weight: 0.8, fill: false }, interactive: false
+}).addTo(map);
+
+const FIELDS = FIELDS_DATA;
+const bounds = {};
+countyLyr.eachLayer(l => { const n = l.feature.properties.NAME; if (n) bounds[n] = l.getBounds(); });
+
+[...new Set(FIELDS.filter(f => f.in_swpa).map(f => f.fac))].sort()
+  .forEach(f => $('facility').add(new Option(f, f)));
+[...new Set(FIELDS.map(f => f.co))].sort()
+  .forEach(c => $('county').add(new Option(c, c)));
+
+FIELDS.forEach(f => {
+  const hit = f.in_swpa;
+  f._m = L.circleMarker([f.lat, f.lon], {
+    renderer,
+    radius: Math.max(2.5, Math.sqrt(f.ac) * 0.75),
+    color: hit ? '#8E1B0F' : '#6F7B8A',
+    fillColor: hit ? '#D7301F' : '#8D99A8',
+    fillOpacity: hit ? 0.72 : 0.42,
+    weight: hit ? 0.9 : 0.5
+  }).bindPopup(
+    `<span class="lbl">${f.fac}</span><br>${fmt(f.ac)} acres · ${f.co} County` +
+    (f.sys ? `<br><br><span class="lbl">Inside protection area for</span><br>${f.sys}` : ''));
+});
+
+function visible() {
+  const onlySwpa = $('only-swpa').checked;
+  const fac = $('facility').value, co = $('county').value;
+  return FIELDS.filter(f =>
+    (!onlySwpa || f.in_swpa) && (!fac || f.fac === fac) && (!co || f.co === co));
+}
+
+function draw() {
+  const rows = visible();
+  fieldLyr.clearLayers();
+  rows.forEach(f => fieldLyr.addLayer(f._m));
+
+  $('s-fields').textContent = fmt(rows.length);
+  $('s-acres').textContent  = fmt(rows.reduce((a, f) => a + f.ac, 0));
+  $('s-sys').textContent    = new Set(rows.flatMap(f => f.sys ? f.sys.split('; ') : [])).size;
+
+  // legend shows only what is actually drawn
+  $('lg-hit').style.display   = rows.some(f =>  f.in_swpa) ? 'flex' : 'none';
+  $('lg-other').style.display = rows.some(f => !f.in_swpa) ? 'flex' : 'none';
+
+  const showZones = $('show-zones').checked;
+  $('lg-zone').style.display = showZones ? 'flex' : 'none';
+  if (showZones) { if (!map.hasLayer(zoneLyr)) zoneLyr.addTo(map); }
+  else map.removeLayer(zoneLyr);
+}
+
+function bars(rows, key) {
+  const g = new Map();
+  rows.forEach(r => {
+    const k = r[key] || 'Unknown';
+    const e = g.get(k) || { n: 0, ac: 0 };
+    e.n++; e.ac += r.ac; g.set(k, e);
+  });
+  const list = [...g.entries()].sort((a, b) => b[1].ac - a[1].ac);
+  const max = list[0] ? list[0][1].ac : 1;
+  return '<div class="bars">' + list.map(([k, v]) => `
+    <div class="bar"><div class="fill" style="width:${(v.ac / max * 100).toFixed(1)}%"></div>
+      <div class="txt"><span>${k}</span><span class="v">${fmt(v.ac)} ac · ${v.n}</span></div>
+    </div>`).join('') + '</div>';
+}
+
+function showZone(p) {
+  const rows = FIELDS.filter(f => f.sys && f.sys.split('; ').includes(p.sys_name));
+  const total = rows.reduce((a, f) => a + f.ac, 0);
+  $('detail').innerHTML = `<h2>${p.sys_name}</h2>
+    <div class="sub">${p.sys_type} · ${p.area_type}</div>
+    <div class="big"><strong>${fmt(total)} permitted acres</strong> across ${rows.length} fields,
+      from ${new Set(rows.map(r => r.fac)).size} treatment plants</div>
+    ${bars(rows, 'fac')}`;
+}
+
+function showFacility(fac) {
+  const rows = FIELDS.filter(f => f.fac === fac && f.in_swpa);
+  if (!rows.length) return;
+  const total = rows.reduce((a, f) => a + f.ac, 0);
+  const sys = new Set(rows.flatMap(f => f.sys.split('; ')));
+  $('detail').innerHTML = `<h2>${fac}</h2>
+    <div class="big"><strong>${fmt(total)} acres</strong> inside the protection areas of
+      ${sys.size} public water systems, across ${rows.length} fields</div>
+    ${bars(rows, 'co')}`;
+}
+
+$('only-swpa').onchange  = draw;
+$('show-zones').onchange = draw;
+
+$('county').onchange = () => {
+  draw();
+  const b = bounds[$('county').value];
+  if (b) map.flyToBounds(b, { padding: [40, 40], duration: .7 });
+};
+$('facility').onchange = () => {
+  draw();
+  const fac = $('facility').value;
+  if (!fac) return;
+  showFacility(fac);
+  const rows = visible();
+  if (rows.length) map.flyToBounds(L.latLngBounds(rows.map(r => [r.lat, r.lon])),
+                                   { padding: [60, 60], duration: .8 });
+};
+
+$('jump-wood').onclick = () => {
+  $('facility').value = ''; $('county').value = 'Wood';
+  $('only-swpa').checked = true; $('show-zones').checked = true;
+  draw();
+  if (bounds['Wood']) map.flyToBounds(bounds['Wood'], { padding: [40, 40], duration: .8 });
+  const rows = FIELDS.filter(f => f.sys && f.sys.includes('Bowling Green'));
+  const total = rows.reduce((a, f) => a + f.ac, 0);
+  $('detail').innerHTML = `<h2>Bowling Green's drinking water</h2>
+    <div class="sub">The most biosolids acreage of any protection area in Ohio — and most of
+      it belongs to someone else.</div>
+    <div class="big"><strong>${fmt(total)} permitted acres</strong> from
+      ${new Set(rows.map(r => r.fac)).size} treatment plants</div>
+    ${bars(rows, 'fac')}
+    <div class="pull">Bowling Green has no authority over permits issued to plants in other
+      jurisdictions. Five of the six plants applying inside its source water protection area
+      answer to someone else — the largest is Toledo, 25 miles away.</div>`;
+};
+
+$('jump-toledo').onclick = () => {
+  $('county').value = ''; $('facility').value = 'Toledo Bay View Park WWTP';
+  $('only-swpa').checked = true;
+  $('facility').dispatchEvent(new Event('change'));
+};
+
+$('reset').onclick = () => {
+  $('facility').value = ''; $('county').value = '';
+  $('only-swpa').checked = true; $('show-zones').checked = true;
+  draw();
+  map.flyTo([40.25, -82.75], 7, { duration: .7 });
+  $('detail').innerHTML = `<p class="hint">Click a shaded protection area to see which
+    treatment plants apply biosolids inside it, or pick a facility to trace where its
+    material goes.</p>`;
+};
+
+draw();
+</script>
+</body>
+</html>
