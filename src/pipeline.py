@@ -48,8 +48,12 @@ BIOSOLIDS = ("https://geo.epa.ohio.gov/arcgis/rest/services/"
              "SurfaceWater/Biosolids/MapServer/0/query")
 WBD_HU12  = "https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer/6/query"
 SWAP      = "https://geo.epa.ohio.gov/arcgis/rest/services/DrinkingWater/SWAP/MapServer"
-SWAP_LAYERS = {1: "groundwater", 2: "inland", 3: "lake_erie",
+SWAP_LAYERS = {0: "inner_mgmt", 1: "groundwater", 2: "inland", 3: "lake_erie",
                4: "ohio_river_a", 5: "ohio_river_b"}
+DIVIDE    = ("https://geo.epa.ohio.gov/arcgis/rest/services/"
+             "hydro/Hydrography/MapServer/0/query")
+SSA       = ("https://geo.epa.ohio.gov/arcgis/rest/services/"
+             "hydro/Aquifers/MapServer/10/query")
 COUNTIES  = "https://www2.census.gov/geo/tiger/TIGER2024/COUNTY/tl_2024_us_county.zip"
 
 OHIO_BBOX = "-84.90,38.35,-80.45,42.40"      # xmin, ymin, xmax, ymax
@@ -59,7 +63,8 @@ ACRES_PER_SQM = 4046.86
 # Ohio EPA's own zone names. Tier 1 zones are tight enough that being inside one
 # is a meaningful statement; the Ohio River basin-wide zone is excluded because
 # its median area is 15 million acres.
-TIER1 = ["Groundwater Protection Area", "Emergency Management Zone",
+TIER1 = ["Inner Management Zone", "Groundwater Protection Area",
+         "Emergency Management Zone",
          "Lake Erie-Critical Assessment Zone", "Corridor Management Zone",
          "Ohio River-Zone of Critical Concern"]
 TIER2 = ["Source Water Protection Area", "Lake Erie-Potential Influence Zone",
@@ -173,21 +178,35 @@ def reference_layers():
     return huc12, swap
 
 
-def ensure_counties(engine):
-    """County outlines change essentially never — fetch once, then read back."""
+def _has(engine, table):
     with engine.begin() as con:
-        exists = engine.dialect.has_table(con, "ohio_counties")
-    if exists:
-        print("County outlines: already in warehouse")
-        return
+        return engine.dialect.has_table(con, table)
 
-    print("County outlines: fetching once from Census TIGER")
-    counties = gpd.read_file(COUNTIES)
-    ohio = counties[counties["STATEFP"] == "39"].to_crs(4326).copy()
-    ohio["geometry"] = ohio.geometry.simplify(0.001)
-    ohio = ohio[["NAME", "geometry"]].rename(columns={"NAME": "name"})
-    ohio.to_postgis("ohio_counties", engine, if_exists="replace", index=False)
-    print(f"    {len(ohio)} counties stored")
+
+def ensure_reference(engine):
+    """Boundaries that essentially never change — fetch once, then read back."""
+    if not _has(engine, "ohio_counties"):
+        print("Reference: counties (Census TIGER, one time)")
+        counties = gpd.read_file(COUNTIES)
+        ohio = counties[counties["STATEFP"] == "39"].to_crs(4326).copy()
+        ohio["geometry"] = ohio.geometry.simplify(0.001)
+        ohio[["NAME", "geometry"]].rename(columns={"NAME": "name"}).to_postgis(
+            "ohio_counties", engine, if_exists="replace", index=False)
+        print(f"    {len(ohio)} counties")
+
+    if not _has(engine, "drainage_divide"):
+        print("Reference: Lake Erie drainage divide (ODNR)")
+        d = fetch_arcgis(DIVIDE, page_size=500)[["geometry"]]
+        d.to_postgis("drainage_divide", engine, if_exists="replace", index=False)
+        print(f"    {len(d)} segments")
+
+    if not _has(engine, "sole_source_aquifers"):
+        print("Reference: sole source aquifers")
+        a = fetch_arcgis(SSA, page_size=200)
+        keep = [c for c in ("name", "ssa_name", "aquifer") if c in a.columns]
+        a = a[keep + ["geometry"]]
+        a.to_postgis("sole_source_aquifers", engine, if_exists="replace", index=False)
+        print(f"    {len(a)} aquifers")
 
 
 # --------------------------------------------------------------------------- #
@@ -229,10 +248,24 @@ def assign_watersheds(active, huc12):
     return out, shapes
 
 
+def flag_sole_source(active, engine):
+    """Does the field sit over an aquifer that is an area's only water supply?"""
+    ssa = gpd.read_postgis("SELECT * FROM sole_source_aquifers", engine,
+                           geom_col="geometry").to_crs(EQUAL_AREA)
+    f = active.to_crs(EQUAL_AREA)[["acres", "geometry"]].copy()
+    f["field_id"] = f.index
+    hit = gpd.sjoin(f, ssa[["geometry"]], how="inner", predicate="intersects")
+    hit = hit[~hit.index.duplicated(keep="first")]
+    print(f"    {len(hit):,} fields, {hit.acres.sum():,.0f} acres over a sole source aquifer")
+    return set(hit["field_id"])
+
+
 def intersect_protection_areas(active, swap):
     """Returns the overlaps, and the zone polygons those overlaps refer to."""
     swap_p = swap.to_crs(EQUAL_AREA).copy()
-    swap_p["area_type"] = swap_p["area_type"].fillna("Groundwater Protection Area")
+    swap_p["area_type"] = swap_p["area_type"].fillna(
+        swap_p["layer"].map({"inner_mgmt":  "Inner Management Zone",
+                             "groundwater": "Groundwater Protection Area"}))
     swap_p["tier"] = swap_p["area_type"].map(
         lambda a: "Tier 1" if a in TIER1 else ("Tier 2" if a in TIER2 else "Excluded"))
     zones = swap_p[swap_p.tier != "Excluded"].copy()
@@ -313,7 +346,8 @@ SELECT  f.field_id,
         COALESCE(f.facility, 'Unknown')                AS fac,
         f.county                                       AS co,
         COALESCE(string_agg(DISTINCT s.sys_name, '; '), '') AS sys,
-        COUNT(DISTINCT s.pwsid)                        AS nsys
+        COUNT(DISTINCT s.pwsid)                        AS nsys,
+        bool_or(f.over_ssa)                            AS ssa
 FROM        fields_current f
 LEFT JOIN   fields_in_swpa s
        ON   s.field_id = f.field_id AND s.tier = 'Tier 1'
@@ -345,6 +379,10 @@ def build_site(engine):
                              geom_col="geometry")
     counties = gpd.read_postgis("SELECT * FROM ohio_counties", engine,
                                 geom_col="geometry").rename(columns={"name": "NAME"})
+    divide = gpd.read_postgis("SELECT * FROM drainage_divide", engine,
+                              geom_col="geometry")
+    aquifers = gpd.read_postgis("SELECT * FROM sole_source_aquifers", engine,
+                                geom_col="geometry")
 
     sheds["applied_acres"] = sheds["applied_acres"].round(0)
     sheds["pct_of_watershed"] = sheds["pct_of_watershed"].round(1)
@@ -353,7 +391,9 @@ def build_site(engine):
             .replace("__FIELDS__", fields.to_json(orient="records"))
             .replace("__ZONES__", trim(zones).to_json())
             .replace("__SHEDS__", trim(sheds).to_json())
-            .replace("__COUNTIES__", trim(counties).to_json()))
+            .replace("__COUNTIES__", trim(counties).to_json())
+            .replace("__DIVIDE__", trim(divide).to_json())
+            .replace("__AQUIFERS__", trim(aquifers).to_json()))
 
     SITE.parent.mkdir(parents=True, exist_ok=True)
     SITE.write_text(html, encoding="utf-8")
@@ -371,7 +411,7 @@ def main():
     active = gdf[gdf["retired"] == "No"].copy()
     print(f"    {len(active):,} active ({len(gdf) - len(active):,} retired)\n")
 
-    ensure_counties(engine)
+    ensure_reference(engine)
     huc12, swap = reference_layers()
 
     print("\nSubwatershed assignment")
@@ -380,9 +420,13 @@ def main():
     print("Protection area overlap")
     hits, zones = intersect_protection_areas(active, swap)
 
+    print("Sole source aquifers")
+    ssa_ids = flag_sole_source(active, engine)
+
     print("\nLoading warehouse")
     fields = active.to_crs(4326).copy()
     fields["field_id"] = fields.index
+    fields["over_ssa"] = fields["field_id"].isin(ssa_ids)
     load_warehouse(engine, fields, watersheds, shapes, hits, zones)
 
     print("\nRebuilding the explorer from the warehouse")

@@ -120,6 +120,10 @@ select:focus{outline:2px solid var(--accent);outline-offset:1px}
         Protection areas &middot; Tier 2 <span class="key" style="background:transparent;border:2px dashed #6BA3C4"></span></label>
       <label class="row"><input type="checkbox" id="l-sheds">
         Subwatershed loading <span class="key" style="background:#41AB5D;opacity:.7"></span></label>
+      <label class="row"><input type="checkbox" id="l-ssa">
+        Sole source aquifers <span class="key" style="background:#E0A94B;opacity:.75"></span></label>
+      <label class="row"><input type="checkbox" id="l-divide">
+        Lake Erie drainage divide <span class="key" style="background:transparent;border-top:2px dashed #3B4556;border-radius:0;height:0"></span></label>
       <label class="row"><input type="checkbox" id="l-counties" checked>
         County outlines <span class="key" style="background:transparent;border:1px solid #B6C1CE"></span></label>
     </div>
@@ -175,6 +179,12 @@ select:focus{outline:2px solid var(--accent);outline-offset:1px}
         <div class="ramp-lab"><span>0</span><span>3,000+ acres</span></div>
       </div>
 
+      <div class="grp" id="lg-a">
+        <div class="ttl">Groundwater &amp; basins</div>
+        <div class="row" id="lg-ssa"><span class="sw sq" style="background:#E0A94B;opacity:.75"></span> Sole source aquifer</div>
+        <div class="row" id="lg-div"><span class="sw" style="width:12px;height:0;border-top:2px dashed #3B4556;border-radius:0"></span> Lake Erie / Ohio River divide</div>
+      </div>
+
       <span class="note"><strong>Permitted</strong> acreage, not material applied in any
         given year. Ohio EPA · USGS Watershed Boundary Dataset.</span>
     </div>
@@ -187,6 +197,8 @@ const FIELDS_DATA   = __FIELDS__;
 const ZONES_DATA    = __ZONES__;
 const SHEDS_DATA    = __SHEDS__;
 const COUNTIES_DATA = __COUNTIES__;
+const DIVIDE_DATA   = __DIVIDE__;
+const AQUIFER_DATA  = __AQUIFERS__;
 
 const ESRI = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
 const $ = id => document.getElementById(id);
@@ -220,6 +232,22 @@ const shedLyr = L.geoJSON(SHEDS_DATA, {
 const countyLyr = L.geoJSON(COUNTIES_DATA, {
   style: { color: '#B6C1CE', weight: 0.8, fill: false }, interactive: false
 }).addTo(map);
+
+/* ---------- sole source aquifers ---------- */
+const ssaLyr = L.geoJSON(AQUIFER_DATA, {
+  style: { color: '#A8701A', weight: 1, fillColor: '#E0A94B', fillOpacity: 0.3,
+           lineJoin: 'round' },
+  onEachFeature: (f, l) => l.bindTooltip(
+    (f.properties.name || f.properties.ssa_name || 'Sole source aquifer'),
+    { sticky: true })
+});
+
+/* ---------- Lake Erie / Ohio River drainage divide ---------- */
+const divideLyr = L.geoJSON(DIVIDE_DATA, {
+  style: { color: '#3B4556', weight: 2.4, dashArray: '9,5', opacity: 0.85 },
+  onEachFeature: (f, l) => l.bindTooltip(
+    'Lake Erie / Ohio River drainage divide', { sticky: true })
+});
 
 /* ---------- protection areas, split by tier ---------- */
 const zoneOpts = tier => ({
@@ -259,7 +287,8 @@ FIELDS.forEach(f => {
     weight: hit ? 0.9 : 0.5
   }).bindPopup(
     `<span class="lbl">${f.fac}</span><br>${fmt(f.ac)} acres · ${f.co} County` +
-    (f.sys ? `<br><br><span class="lbl">Inside protection area for</span><br>${f.sys}` : ''));
+    (f.sys ? `<br><br><span class="lbl">Inside protection area for</span><br>${f.sys}` : '') +
+    (f.ssa ? `<br><br><span class="lbl">Over a sole source aquifer</span>` : ''));
 });
 
 /* ---------- drawing ---------- */
@@ -287,11 +316,15 @@ function draw() {
   toggle(shedLyr,   $('l-sheds').checked);
   toggle(t1Lyr,     $('l-t1').checked);
   toggle(t2Lyr,     $('l-t2').checked);
+  toggle(ssaLyr,    $('l-ssa').checked);
+  toggle(divideLyr, $('l-divide').checked);
   toggle(countyLyr, $('l-counties').checked);
   toggle(fieldLyr,  $('l-fields').checked);
 
   // subwatersheds sit under everything else
+  if ($('l-ssa').checked) ssaLyr.bringToBack();
   if ($('l-sheds').checked) shedLyr.bringToBack();
+  if ($('l-divide').checked) divideLyr.bringToFront();
   if ($('l-counties').checked) countyLyr.bringToFront();
 
   // legend reflects only what is drawn
@@ -305,6 +338,11 @@ function draw() {
   $('lg-t1').style.display = $('l-t1').checked ? 'flex' : 'none';
   $('lg-t2').style.display = $('l-t2').checked ? 'flex' : 'none';
   $('lg-s').style.display  = $('l-sheds').checked ? 'block' : 'none';
+
+  const anyGw = $('l-ssa').checked || $('l-divide').checked;
+  $('lg-a').style.display   = anyGw ? 'block' : 'none';
+  $('lg-ssa').style.display = $('l-ssa').checked ? 'flex' : 'none';
+  $('lg-div').style.display = $('l-divide').checked ? 'flex' : 'none';
 }
 
 /* ---------- detail panel ---------- */
@@ -357,7 +395,7 @@ function showFacility(fac) {
 }
 
 /* ---------- wiring ---------- */
-['l-fields','l-t1','l-t2','l-sheds','l-counties','only-swpa']
+['l-fields','l-t1','l-t2','l-sheds','l-ssa','l-divide','l-counties','only-swpa']
   .forEach(id => $(id).onchange = draw);
 
 $('county').onchange = () => {
@@ -403,7 +441,9 @@ $('reset').onclick = () => {
   $('facility').value = ''; $('county').value = '';
   $('only-swpa').checked = true;
   $('l-fields').checked = true; $('l-t1').checked = true;
-  $('l-t2').checked = false; $('l-sheds').checked = false; $('l-counties').checked = true;
+  $('l-t2').checked = false; $('l-sheds').checked = false;
+  $('l-ssa').checked = false; $('l-divide').checked = false;
+  $('l-counties').checked = true;
   draw();
   map.flyTo([40.25, -82.75], 7, { duration: .7 });
   $('detail').innerHTML = `<p class="hint">Click a protection area to see which treatment
