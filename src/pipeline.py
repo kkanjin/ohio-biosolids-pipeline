@@ -11,6 +11,7 @@ Tables produced:
 
     fields_current      every active field, with geometry        (replaced each run)
     watershed_loading   acreage per subwatershed                 (replaced each run)
+    subwatersheds       polygons for those receiving biosolids   (replaced each run)
     fields_in_swpa      fields overlapping a protection area     (replaced each run)
     protection_areas    the zones those fields fall in           (replaced each run)
     ohio_counties       county outlines, reference data          (written once)
@@ -36,6 +37,7 @@ from pathlib import Path
 import requests
 import pandas as pd
 import geopandas as gpd
+from shapely import set_precision
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 
@@ -192,6 +194,7 @@ def ensure_counties(engine):
 # transform
 # --------------------------------------------------------------------------- #
 def assign_watersheds(active, huc12):
+    """Acreage per subwatershed, plus polygons for the ones that receive any."""
     fields = active.to_crs(EQUAL_AREA)
     huc = huc12.to_crs(EQUAL_AREA)
     huc["watershed_acres"] = huc.geometry.area / ACRES_PER_SQM
@@ -214,7 +217,16 @@ def assign_watersheds(active, huc12):
     out["basin"] = out["huc12"].str[:2].map({"04": "Lake Erie", "05": "Ohio River"})
     out["wleb"] = out["huc12"].str[:4].eq("0410")
     out["snapshot_date"] = SNAPSHOT
-    return out
+
+    shapes = (huc12[huc12["huc12"].isin(out["huc12"])][["huc12", "geometry"]]
+              .to_crs(4326).copy())
+    shapes["geometry"] = shapes.geometry.simplify(0.001)
+    shapes = shapes.merge(
+        out[["huc12", "name", "applied_acres", "n_fields",
+             "n_facilities", "pct_of_watershed", "basin"]],
+        on="huc12", how="inner")
+    print(f"    {len(shapes):,} subwatersheds receive biosolids")
+    return out, shapes
 
 
 def intersect_protection_areas(active, swap):
@@ -273,9 +285,10 @@ def write(engine, df, name, mode="replace"):
     print(f"    {name:<20} {n:>8,} rows  ({mode})")
 
 
-def load_warehouse(engine, fields, watersheds, hits, zones):
+def load_warehouse(engine, fields, watersheds, shapes, hits, zones):
     write(engine, fields, "fields_current", "replace")
     write(engine, watersheds, "watershed_loading", "replace")
+    write(engine, shapes, "subwatersheds", "replace")
     write(engine, hits, "fields_in_swpa", "replace")
     write(engine, zones, "protection_areas", "replace")
 
@@ -314,6 +327,11 @@ def build_site(engine):
         print(f"    no template at {TEMPLATE} — skipping")
         return
 
+    def trim(gdf, grid=1e-5):          # ~1 m, plenty for a web map
+        gdf = gdf.copy()
+        gdf["geometry"] = set_precision(gdf.geometry.values, grid)
+        return gdf
+
     fields = pd.read_sql(text(FIELDS_SQL), engine)
     fields["lat"] = fields["lat"].round(5)
     fields["lon"] = fields["lon"].round(5)
@@ -323,18 +341,25 @@ def build_site(engine):
 
     zones = gpd.read_postgis("SELECT * FROM protection_areas", engine,
                              geom_col="geometry")
+    sheds = gpd.read_postgis("SELECT * FROM subwatersheds", engine,
+                             geom_col="geometry")
     counties = gpd.read_postgis("SELECT * FROM ohio_counties", engine,
                                 geom_col="geometry").rename(columns={"name": "NAME"})
 
+    sheds["applied_acres"] = sheds["applied_acres"].round(0)
+    sheds["pct_of_watershed"] = sheds["pct_of_watershed"].round(1)
+
     html = (TEMPLATE.read_text(encoding="utf-8")
             .replace("__FIELDS__", fields.to_json(orient="records"))
-            .replace("__ZONES__", zones.to_json())
-            .replace("__COUNTIES__", counties.to_json()))
+            .replace("__ZONES__", trim(zones).to_json())
+            .replace("__SHEDS__", trim(sheds).to_json())
+            .replace("__COUNTIES__", trim(counties).to_json()))
 
     SITE.parent.mkdir(parents=True, exist_ok=True)
     SITE.write_text(html, encoding="utf-8")
     print(f"    {SITE}  {SITE.stat().st_size / 1e6:.1f} MB  "
-          f"({len(fields):,} fields, {len(zones):,} zones)")
+          f"({len(fields):,} fields, {len(zones):,} zones, "
+          f"{len(sheds):,} subwatersheds)")
 
 
 # --------------------------------------------------------------------------- #
@@ -350,7 +375,7 @@ def main():
     huc12, swap = reference_layers()
 
     print("\nSubwatershed assignment")
-    watersheds = assign_watersheds(active, huc12)
+    watersheds, shapes = assign_watersheds(active, huc12)
 
     print("Protection area overlap")
     hits, zones = intersect_protection_areas(active, swap)
@@ -358,7 +383,7 @@ def main():
     print("\nLoading warehouse")
     fields = active.to_crs(4326).copy()
     fields["field_id"] = fields.index
-    load_warehouse(engine, fields, watersheds, hits, zones)
+    load_warehouse(engine, fields, watersheds, shapes, hits, zones)
 
     print("\nRebuilding the explorer from the warehouse")
     build_site(engine)

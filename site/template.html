@@ -9,33 +9,34 @@
 :root{
   --bg:#F4F7FA; --panel:#FFFFFF; --ink:#0F1A28; --muted:#55657A; --faint:#8A97A8;
   --line:#DDE4EC; --accent:#0E7FA6; --accent-dk:#0A5E7D;
-  --flag:#D7301F; --other:#8D99A8; --zone:#1D6FA5;
+  --flag:#D7301F; --other:#8D99A8; --zone:#1D6FA5; --zone2:#6BA3C4;
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{font-family:var(--sans);color:var(--ink);background:var(--bg);overflow:hidden}
 #app{display:flex;height:100%}
-#panel{width:360px;flex:0 0 360px;background:var(--panel);border-right:1px solid var(--line);
+#panel{width:362px;flex:0 0 362px;background:var(--panel);border-right:1px solid var(--line);
        display:flex;flex-direction:column;overflow-y:auto}
 #mapwrap{flex:1;min-width:0;position:relative}
 #map{position:absolute;inset:0}
 .leaflet-container{background:#E8EDF2;font-family:var(--sans)}
 
-.head{padding:1.1rem 1.15rem .9rem;border-bottom:1px solid var(--line)}
-.head h1{margin:0 0 .3rem;font-size:1.08rem;letter-spacing:-.02em;line-height:1.25}
-.head p{margin:0;font-size:.8rem;color:var(--muted);line-height:1.5}
+.head{padding:1.05rem 1.15rem .85rem;border-bottom:1px solid var(--line)}
+.head h1{margin:0 0 .28rem;font-size:1.06rem;letter-spacing:-.02em;line-height:1.25}
+.head p{margin:0;font-size:.79rem;color:var(--muted);line-height:1.5}
 
 .stats{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
-.stat{padding:.8rem .5rem;text-align:center;border-right:1px solid var(--line)}
+.stat{padding:.75rem .4rem;text-align:center;border-right:1px solid var(--line)}
 .stat:last-child{border-right:none}
-.stat .n{font-size:1.18rem;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.stat .l{font-size:.64rem;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);margin-top:.15rem}
+.stat .n{font-size:1.16rem;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .l{font-size:.62rem;text-transform:uppercase;letter-spacing:.07em;color:var(--faint);margin-top:.12rem}
 
-.sec{padding:.9rem 1.15rem;border-bottom:1px solid var(--line)}
-.sec h2{margin:0 0 .55rem;font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--faint)}
-label.row{display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin:.3rem 0;cursor:pointer}
-select{width:100%;padding:.45rem .55rem;font:inherit;font-size:.85rem;
+.sec{padding:.85rem 1.15rem;border-bottom:1px solid var(--line)}
+.sec h2{margin:0 0 .5rem;font-size:.69rem;text-transform:uppercase;letter-spacing:.09em;color:var(--faint)}
+label.row{display:flex;align-items:center;gap:.5rem;font-size:.84rem;margin:.28rem 0;cursor:pointer}
+label.row .key{width:13px;height:13px;border-radius:3px;flex:0 0 auto;margin-left:auto}
+select{width:100%;padding:.44rem .55rem;font:inherit;font-size:.84rem;
   border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink)}
 select:focus{outline:2px solid var(--accent);outline-offset:1px}
 
@@ -46,38 +47,48 @@ select:focus{outline:2px solid var(--accent);outline-offset:1px}
 .chip.feat{background:var(--accent);border-color:var(--accent);color:#fff}
 .chip.feat:hover{background:var(--accent-dk);border-color:var(--accent-dk)}
 
-#detail{padding:.9rem 1.15rem;flex:1}
-#detail h2{margin:0 0 .15rem;font-size:.95rem;letter-spacing:-.01em;line-height:1.3}
+#detail{padding:.85rem 1.15rem;flex:1}
+#detail h2{margin:0 0 .15rem;font-size:.94rem;letter-spacing:-.01em;line-height:1.3}
 #detail .sub{font-size:.76rem;color:var(--muted);line-height:1.5}
 #detail .big{font-size:.82rem;margin:.5rem 0 .7rem;line-height:1.5}
 .hint{font-size:.78rem;color:var(--muted);line-height:1.55}
 .bars{margin-top:.2rem}
-.bar{position:relative;padding:.38rem .5rem;border-bottom:1px solid #F1F4F8;font-size:.79rem}
+.bar{position:relative;padding:.37rem .5rem;border-bottom:1px solid #F1F4F8;font-size:.78rem}
 .bar .fill{position:absolute;inset:0 auto 0 0;background:#E3F0F6;border-radius:4px;z-index:0}
 .bar .txt{position:relative;z-index:1;display:flex;justify-content:space-between;gap:.6rem}
 .bar .v{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.kv{display:flex;justify-content:space-between;font-size:.8rem;padding:.3rem 0;
+    border-bottom:1px solid #F1F4F8}
+.kv span:last-child{font-variant-numeric:tabular-nums;color:var(--muted)}
 .pull{font-size:.76rem;color:var(--muted);line-height:1.55;margin-top:.7rem;
       border-top:1px solid var(--line);padding-top:.6rem}
 
-/* ---------- legend: floats over the map, bottom-left of the map frame ---------- */
-#legend{position:absolute;bottom:26px;left:14px;z-index:1000;max-width:272px;
+#legend{position:absolute;bottom:26px;left:14px;z-index:1000;max-width:258px;
   background:rgba(255,255,255,.96);backdrop-filter:blur(6px);
-  border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem;
+  border:1px solid var(--line);border-radius:10px;padding:.7rem .85rem;
   box-shadow:0 1px 2px rgba(15,26,40,.06),0 6px 22px rgba(15,26,40,.14);
-  font-size:.78rem;color:var(--muted)}
-#legend .row{display:flex;align-items:center;gap:.5rem;margin:.24rem 0}
+  font-size:.76rem;color:var(--muted)}
+#legend .grp{margin-bottom:.5rem}
+#legend .grp:last-of-type{margin-bottom:0}
+#legend .ttl{font-size:.63rem;text-transform:uppercase;letter-spacing:.08em;
+  color:var(--faint);font-weight:700;margin-bottom:.22rem}
+#legend .row{display:flex;align-items:center;gap:.45rem;margin:.18rem 0}
 .sw{width:12px;height:12px;border-radius:50%;flex:0 0 auto}
 .sw.sq{border-radius:3px}
-.sizes{display:flex;align-items:flex-end;gap:.45rem;margin:.6rem 0 .1rem}
+.sw.ln{height:0;border-top:2px dashed var(--zone2);border-radius:0}
+.ramp{display:flex;height:9px;border-radius:3px;overflow:hidden;margin:.2rem 0 .15rem}
+.ramp i{flex:1}
+.ramp-lab{display:flex;justify-content:space-between;font-size:.65rem;color:var(--faint)}
+.sizes{display:flex;align-items:flex-end;gap:.4rem;margin:.35rem 0 .1rem}
 .sizes i{display:block;border-radius:50%;background:rgba(215,48,31,.65);border:1px solid #8E1B0F}
-.sizes span{font-size:.7rem;color:var(--faint);padding-bottom:3px}
-#legend .note{display:block;font-size:.7rem;color:var(--faint);margin-top:.55rem;
-  line-height:1.5;border-top:1px solid var(--line);padding-top:.5rem}
+.sizes span{font-size:.65rem;color:var(--faint);padding-bottom:3px}
+#legend .note{display:block;font-size:.68rem;color:var(--faint);margin-top:.5rem;
+  line-height:1.5;border-top:1px solid var(--line);padding-top:.45rem}
 
 .leaflet-popup-content{font-size:.82rem;line-height:1.5}
 .lbl{font-weight:700}
 
-@media (max-width:860px){
+@media (max-width:880px){
   #app{flex-direction:column}
   #panel{width:100%;flex:0 0 auto;max-height:50%;border-right:none;border-bottom:1px solid var(--line)}
   #legend{display:none}
@@ -89,8 +100,8 @@ select:focus{outline:2px solid var(--accent);outline-offset:1px}
   <aside id="panel">
     <div class="head">
       <h1>Biosolids in Ohio's drinking water protection areas</h1>
-      <p>Every permitted biosolids field in Ohio, set against the zones delineated to protect
-         public drinking water intakes and wells.</p>
+      <p>Every permitted biosolids field in Ohio, set against the subwatersheds
+         that receive them and the zones protecting public drinking water.</p>
     </div>
 
     <div class="stats">
@@ -100,15 +111,24 @@ select:focus{outline:2px solid var(--accent);outline-offset:1px}
     </div>
 
     <div class="sec">
-      <h2>View</h2>
-      <label class="row"><input type="checkbox" id="only-swpa" checked>
-        Only fields inside protection areas</label>
-      <label class="row"><input type="checkbox" id="show-zones" checked>
-        Show protection areas</label>
+      <h2>Layers</h2>
+      <label class="row"><input type="checkbox" id="l-fields" checked>
+        Biosolids fields <span class="key" style="background:#D7301F;border-radius:50%"></span></label>
+      <label class="row"><input type="checkbox" id="l-t1" checked>
+        Protection areas &middot; Tier 1 <span class="key" style="background:#1D6FA5;opacity:.55"></span></label>
+      <label class="row"><input type="checkbox" id="l-t2">
+        Protection areas &middot; Tier 2 <span class="key" style="background:transparent;border:2px dashed #6BA3C4"></span></label>
+      <label class="row"><input type="checkbox" id="l-sheds">
+        Subwatershed loading <span class="key" style="background:#41AB5D;opacity:.7"></span></label>
+      <label class="row"><input type="checkbox" id="l-counties" checked>
+        County outlines <span class="key" style="background:transparent;border:1px solid #B6C1CE"></span></label>
     </div>
 
     <div class="sec">
-      <h2>Filter</h2>
+      <h2>Filter fields</h2>
+      <label class="row"><input type="checkbox" id="only-swpa" checked>
+        Only those inside a protection area</label>
+      <div style="height:.5rem"></div>
       <select id="facility"><option value="">All facilities</option></select>
       <div style="height:.45rem"></div>
       <select id="county"><option value="">All counties</option></select>
@@ -120,32 +140,52 @@ select:focus{outline:2px solid var(--accent);outline-offset:1px}
     </div>
 
     <div id="detail">
-      <p class="hint">Click a shaded protection area to see which treatment plants apply
-         biosolids inside it, or pick a facility to trace where its material goes.</p>
+      <p class="hint">Click a protection area to see which treatment plants apply
+         inside it, or switch on subwatershed loading and click one to see how
+         many facilities feed it.</p>
     </div>
   </aside>
 
   <div id="mapwrap">
     <div id="map"></div>
     <div id="legend">
-      <div class="row" id="lg-hit"><span class="sw" style="background:#D7301F"></span> Field inside a protection area</div>
-      <div class="row" id="lg-other"><span class="sw" style="background:#8D99A8"></span> Field elsewhere</div>
-      <div class="row" id="lg-zone"><span class="sw sq" style="background:#1D6FA5;opacity:.5"></span> Drinking water protection area</div>
-      <div class="sizes">
-        <i style="width:7px;height:7px"></i><i style="width:13px;height:13px"></i>
-        <i style="width:21px;height:21px"></i><span>10 · 100 · 500 acres</span>
+      <div class="grp" id="lg-f">
+        <div class="ttl">Biosolids fields</div>
+        <div class="row" id="lg-hit"><span class="sw" style="background:#D7301F"></span> Inside a protection area</div>
+        <div class="row" id="lg-other"><span class="sw" style="background:#8D99A8"></span> Elsewhere</div>
+        <div class="sizes">
+          <i style="width:7px;height:7px"></i><i style="width:13px;height:13px"></i>
+          <i style="width:21px;height:21px"></i><span>10 · 100 · 500 acres</span>
+        </div>
       </div>
-      <span class="note"><strong>Permitted</strong> acreage, not material applied in any given
-        year. Ohio EPA, Divisions of Surface Water and of Drinking &amp; Ground Waters.</span>
+
+      <div class="grp" id="lg-z">
+        <div class="ttl">Drinking water protection</div>
+        <div class="row" id="lg-t1"><span class="sw sq" style="background:#1D6FA5;opacity:.55"></span> Tier 1 — proximity zones</div>
+        <div class="row" id="lg-t2"><span class="sw ln" style="width:12px"></span> Tier 2 — broader zones</div>
+      </div>
+
+      <div class="grp" id="lg-s">
+        <div class="ttl">Subwatershed loading</div>
+        <div class="ramp">
+          <i style="background:#EDF8E9"></i><i style="background:#BAE4B3"></i>
+          <i style="background:#74C476"></i><i style="background:#31A354"></i>
+          <i style="background:#006D2C"></i>
+        </div>
+        <div class="ramp-lab"><span>0</span><span>3,000+ acres</span></div>
+      </div>
+
+      <span class="note"><strong>Permitted</strong> acreage, not material applied in any
+        given year. Ohio EPA · USGS Watershed Boundary Dataset.</span>
     </div>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-/* data is injected at build time — no fetch, so this file works from file:// */
 const FIELDS_DATA   = __FIELDS__;
 const ZONES_DATA    = __ZONES__;
+const SHEDS_DATA    = __SHEDS__;
 const COUNTIES_DATA = __COUNTIES__;
 
 const ESRI = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
@@ -161,22 +201,44 @@ L.control.layers({ 'Light grey': grey, 'Topographic': topo, 'Satellite': sat }, 
 L.control.scale({ imperial: true, metric: false }).addTo(map);
 
 const renderer = L.canvas({ padding: 0.3 });
-const fieldLyr = L.layerGroup().addTo(map);
-const zoneLyr  = L.geoJSON(ZONES_DATA, {
-  smoothFactor: 0.3,
-  style: { color: '#2E6E96', weight: 0.7, fillColor: '#1D6FA5', fillOpacity: 0.13,
-           lineJoin: 'round', lineCap: 'round' },
+
+/* ---------- subwatershed loading, drawn underneath everything ---------- */
+const shedColour = a =>
+  a > 3000 ? '#006D2C' : a > 1500 ? '#31A354' : a > 750 ? '#74C476'
+  : a > 250 ? '#BAE4B3' : '#EDF8E9';
+
+const shedLyr = L.geoJSON(SHEDS_DATA, {
+  style: f => ({ fillColor: shedColour(f.properties.applied_acres),
+                 color: '#4A7C59', weight: 0.5, fillOpacity: 0.72 }),
   onEachFeature: (f, l) => {
-    l.on('click', e => { L.DomEvent.stop(e); showZone(f.properties); });
-    l.on('mouseover', () => l.setStyle({ fillOpacity: 0.34, weight: 2, color: '#0D3D5C' }));
-    l.on('mouseout',  () => l.setStyle({ fillOpacity: 0.13, weight: 0.7, color: '#2E6E96' }));
-    l.bindTooltip(f.properties.sys_name || 'Protection area', { sticky: true });
+    l.on('click', e => { L.DomEvent.stop(e); showShed(f.properties); });
+    l.bindTooltip(f.properties.name, { sticky: true });
   }
-}).addTo(map);
+});
+
+/* ---------- counties ---------- */
 const countyLyr = L.geoJSON(COUNTIES_DATA, {
   style: { color: '#B6C1CE', weight: 0.8, fill: false }, interactive: false
 }).addTo(map);
 
+/* ---------- protection areas, split by tier ---------- */
+const zoneOpts = tier => ({
+  filter: f => f.properties.tier === tier,
+  style: tier === 'Tier 1'
+    ? { color: '#2E6E96', weight: 0.7, fillColor: '#1D6FA5', fillOpacity: 0.26,
+        lineJoin: 'round' }
+    : { color: '#6BA3C4', weight: 1.4, fill: false, dashArray: '5,4',
+        lineJoin: 'round' },
+  onEachFeature: (f, l) => {
+    l.on('click', e => { L.DomEvent.stop(e); showZone(f.properties); });
+    l.bindTooltip(f.properties.sys_name || 'Protection area', { sticky: true });
+  }
+});
+const t1Lyr = L.geoJSON(ZONES_DATA, zoneOpts('Tier 1')).addTo(map);
+const t2Lyr = L.geoJSON(ZONES_DATA, zoneOpts('Tier 2'));
+
+/* ---------- fields on top ---------- */
+const fieldLyr = L.layerGroup().addTo(map);
 const FIELDS = FIELDS_DATA;
 const bounds = {};
 countyLyr.eachLayer(l => { const n = l.feature.properties.NAME; if (n) bounds[n] = l.getBounds(); });
@@ -193,13 +255,14 @@ FIELDS.forEach(f => {
     radius: Math.max(2.5, Math.sqrt(f.ac) * 0.75),
     color: hit ? '#8E1B0F' : '#6F7B8A',
     fillColor: hit ? '#D7301F' : '#8D99A8',
-    fillOpacity: hit ? 0.72 : 0.42,
+    fillOpacity: hit ? 0.75 : 0.45,
     weight: hit ? 0.9 : 0.5
   }).bindPopup(
     `<span class="lbl">${f.fac}</span><br>${fmt(f.ac)} acres · ${f.co} County` +
     (f.sys ? `<br><br><span class="lbl">Inside protection area for</span><br>${f.sys}` : ''));
 });
 
+/* ---------- drawing ---------- */
 function visible() {
   const onlySwpa = $('only-swpa').checked;
   const fac = $('facility').value, co = $('county').value;
@@ -207,25 +270,44 @@ function visible() {
     (!onlySwpa || f.in_swpa) && (!fac || f.fac === fac) && (!co || f.co === co));
 }
 
+function toggle(layer, on) {
+  if (on) { if (!map.hasLayer(layer)) layer.addTo(map); }
+  else map.removeLayer(layer);
+}
+
 function draw() {
   const rows = visible();
   fieldLyr.clearLayers();
-  rows.forEach(f => fieldLyr.addLayer(f._m));
+  if ($('l-fields').checked) rows.forEach(f => fieldLyr.addLayer(f._m));
 
   $('s-fields').textContent = fmt(rows.length);
   $('s-acres').textContent  = fmt(rows.reduce((a, f) => a + f.ac, 0));
   $('s-sys').textContent    = new Set(rows.flatMap(f => f.sys ? f.sys.split('; ') : [])).size;
 
-  // legend shows only what is actually drawn
-  $('lg-hit').style.display   = rows.some(f =>  f.in_swpa) ? 'flex' : 'none';
-  $('lg-other').style.display = rows.some(f => !f.in_swpa) ? 'flex' : 'none';
+  toggle(shedLyr,   $('l-sheds').checked);
+  toggle(t1Lyr,     $('l-t1').checked);
+  toggle(t2Lyr,     $('l-t2').checked);
+  toggle(countyLyr, $('l-counties').checked);
+  toggle(fieldLyr,  $('l-fields').checked);
 
-  const showZones = $('show-zones').checked;
-  $('lg-zone').style.display = showZones ? 'flex' : 'none';
-  if (showZones) { if (!map.hasLayer(zoneLyr)) zoneLyr.addTo(map); }
-  else map.removeLayer(zoneLyr);
+  // subwatersheds sit under everything else
+  if ($('l-sheds').checked) shedLyr.bringToBack();
+  if ($('l-counties').checked) countyLyr.bringToFront();
+
+  // legend reflects only what is drawn
+  const showF = $('l-fields').checked;
+  $('lg-f').style.display   = showF ? 'block' : 'none';
+  $('lg-hit').style.display   = showF && rows.some(f =>  f.in_swpa) ? 'flex' : 'none';
+  $('lg-other').style.display = showF && rows.some(f => !f.in_swpa) ? 'flex' : 'none';
+
+  const anyZone = $('l-t1').checked || $('l-t2').checked;
+  $('lg-z').style.display  = anyZone ? 'block' : 'none';
+  $('lg-t1').style.display = $('l-t1').checked ? 'flex' : 'none';
+  $('lg-t2').style.display = $('l-t2').checked ? 'flex' : 'none';
+  $('lg-s').style.display  = $('l-sheds').checked ? 'block' : 'none';
 }
 
+/* ---------- detail panel ---------- */
 function bars(rows, key) {
   const g = new Map();
   rows.forEach(r => {
@@ -245,10 +327,22 @@ function showZone(p) {
   const rows = FIELDS.filter(f => f.sys && f.sys.split('; ').includes(p.sys_name));
   const total = rows.reduce((a, f) => a + f.ac, 0);
   $('detail').innerHTML = `<h2>${p.sys_name}</h2>
-    <div class="sub">${p.sys_type} · ${p.area_type}</div>
+    <div class="sub">${p.sys_type} · ${p.area_type} · ${p.tier}</div>
     <div class="big"><strong>${fmt(total)} permitted acres</strong> across ${rows.length} fields,
       from ${new Set(rows.map(r => r.fac)).size} treatment plants</div>
     ${bars(rows, 'fac')}`;
+}
+
+function showShed(p) {
+  $('detail').innerHTML = `<h2>${p.name}</h2>
+    <div class="sub">HUC-12 ${p.huc12} · ${p.basin} basin</div>
+    <div class="big"><strong>${fmt(p.applied_acres)} permitted acres</strong> of biosolids
+      application in this subwatershed</div>
+    <div class="kv"><span>Contributing facilities</span><span>${p.n_facilities}</span></div>
+    <div class="kv"><span>Fields</span><span>${p.n_fields}</span></div>
+    <div class="kv"><span>Share of subwatershed</span><span>${p.pct_of_watershed}%</span></div>
+    <p class="pull">Permits are issued one facility at a time. Where several plants
+      apply into the same subwatershed, no permit document shows the total.</p>`;
 }
 
 function showFacility(fac) {
@@ -262,8 +356,9 @@ function showFacility(fac) {
     ${bars(rows, 'co')}`;
 }
 
-$('only-swpa').onchange  = draw;
-$('show-zones').onchange = draw;
+/* ---------- wiring ---------- */
+['l-fields','l-t1','l-t2','l-sheds','l-counties','only-swpa']
+  .forEach(id => $(id).onchange = draw);
 
 $('county').onchange = () => {
   draw();
@@ -282,7 +377,7 @@ $('facility').onchange = () => {
 
 $('jump-wood').onclick = () => {
   $('facility').value = ''; $('county').value = 'Wood';
-  $('only-swpa').checked = true; $('show-zones').checked = true;
+  $('only-swpa').checked = true; $('l-t1').checked = true; $('l-fields').checked = true;
   draw();
   if (bounds['Wood']) map.flyToBounds(bounds['Wood'], { padding: [40, 40], duration: .8 });
   const rows = FIELDS.filter(f => f.sys && f.sys.includes('Bowling Green'));
@@ -306,12 +401,14 @@ $('jump-toledo').onclick = () => {
 
 $('reset').onclick = () => {
   $('facility').value = ''; $('county').value = '';
-  $('only-swpa').checked = true; $('show-zones').checked = true;
+  $('only-swpa').checked = true;
+  $('l-fields').checked = true; $('l-t1').checked = true;
+  $('l-t2').checked = false; $('l-sheds').checked = false; $('l-counties').checked = true;
   draw();
   map.flyTo([40.25, -82.75], 7, { duration: .7 });
-  $('detail').innerHTML = `<p class="hint">Click a shaded protection area to see which
-    treatment plants apply biosolids inside it, or pick a facility to trace where its
-    material goes.</p>`;
+  $('detail').innerHTML = `<p class="hint">Click a protection area to see which treatment
+    plants apply inside it, or switch on subwatershed loading and click one to see how
+    many facilities feed it.</p>`;
 };
 
 draw();
