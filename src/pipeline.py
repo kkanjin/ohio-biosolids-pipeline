@@ -39,7 +39,7 @@ import pandas as pd
 import geopandas as gpd
 from shapely import set_precision
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect as sa_inspect, text
 
 # --------------------------------------------------------------------------- #
 # configuration
@@ -318,6 +318,32 @@ def write(engine, df, name, mode="replace"):
     print(f"    {name:<20} {n:>8,} rows  ({mode})")
 
 
+# pandas dtype kind -> postgres type, for columns added after the table exists
+PG_TYPES = {"b": "boolean", "i": "bigint", "u": "bigint",
+            "f": "double precision", "M": "timestamp", "O": "text"}
+
+
+def align_columns(engine, df, table):
+    """Append-only tables drift as the pipeline grows new columns.
+
+    A replace-mode table is rebuilt each run so its schema follows the code for
+    free. History cannot be dropped without losing every past snapshot, so any
+    column the code adds has to be added to the table instead. Existing rows get
+    NULL for it, which is the honest answer: that fact was not recorded then.
+    """
+    if not _has(engine, table):
+        return
+    existing = {c["name"] for c in sa_inspect(engine).get_columns(table)}
+    missing = [c for c in df.columns if c not in existing]
+    if not missing:
+        return
+    with engine.begin() as con:
+        for c in missing:
+            pg = PG_TYPES.get(df[c].dtype.kind, "text")
+            con.execute(text(f'ALTER TABLE "{table}" ADD COLUMN "{c}" {pg}'))
+    print(f"    {table}: added {', '.join(missing)}")
+
+
 def load_warehouse(engine, fields, watersheds, shapes, hits, zones):
     write(engine, fields, "fields_current", "replace")
     write(engine, watersheds, "watershed_loading", "replace")
@@ -328,6 +354,7 @@ def load_warehouse(engine, fields, watersheds, shapes, hits, zones):
     # append-only history; deleting today's rows first keeps a re-run idempotent
     hist = fields.drop(columns="geometry").copy()
     hist["snapshot_date"] = SNAPSHOT
+    align_columns(engine, hist, "fields_history")
     with engine.begin() as con:
         if engine.dialect.has_table(con, "fields_history"):
             con.execute(text("DELETE FROM fields_history WHERE snapshot_date = :d"),
